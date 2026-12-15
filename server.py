@@ -6,6 +6,7 @@ import hashlib
 import http.server
 import io
 import json
+import math
 import mimetypes
 import os
 import random
@@ -892,6 +893,22 @@ def _build_portrait_entry(rel_path, urls=None, force_id=None):
     }
 
 
+def _scale_for_target_z(target_scale, ent):
+    """Adjust uniform token scale so TTS Custom_Token Z-height stays constant regardless of aspect ratio.
+
+    TTS normalizes Custom_Token area (~sqrt(w/h) width, ~sqrt(h/w) height), so multiplying
+    scale by sqrt(w/h) keeps the resulting Z-axis height equal to target_scale.
+    """
+    rel_key = ent.get("key") if isinstance(ent, dict) else None
+    abs_path = resolve_logical_rel_path(rel_key) if rel_key else None
+    if abs_path and os.path.isfile(abs_path):
+        w, h = read_image_dimensions(abs_path)
+        if w > 0 and h > 0:
+            factor = max(0.4, min(math.sqrt(w / float(h)), 2.5))
+            return round(target_scale * factor, 3)
+    return round(target_scale, 3)
+
+
 def sync_portraits_to_tts(size_mult=1.0):
     settings = load_settings()
     spawn_specs = []
@@ -909,13 +926,13 @@ def sync_portraits_to_tts(size_mult=1.0):
                 "y": round(PORTRAIT_POS_Y + idx * 0.1, 2),
                 "z": z_pos,
                 "rot_y": rot_y,
-                "scale": eff_scale,
+                "scale": _scale_for_target_z(eff_scale, ent),
                 "tag": f"ANTIGRAVITY_SHOWCASE_PORTRAIT_{side_key.upper()}_{ent['id']}",
             })
 
     if ACTIVE_PORTRAITS["center"] is not None:
         ent = ACTIVE_PORTRAITS["center"]
-        c_scale = round(PORTRAIT_BASE_SCALE * 2.0 * float(size_mult), 3)
+        c_scale = _scale_for_target_z(PORTRAIT_BASE_SCALE * 2.0 * float(size_mult), ent)
         show_nm = get_show_name(ent["key"], settings)
         spawn_specs.append({
             "url": ent["url"],
