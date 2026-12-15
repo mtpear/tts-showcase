@@ -43,4 +43,4 @@ Jeder Nutzer ist für die Rechte an den verwendeten Szenen- und Portrait-Bildern
 
 ## Lizenz
 
-MIT – siehe [LICENSE](LICENSE).
+PolyForm Noncommercial License 1.0.0 (nicht-kommerzielle Nutzung erlaubt, Verkauf / kommerzielle Nutzung untersagt) – siehe [LICENSE](LICENSE).
