@@ -1,0 +1,16 @@
+# Persönliche Konfigurationen & Tokens
+github.json
+settings.json
+urls.json
+.env
+
+# Lokale Backups, Cache & Verknüpfungen
+*.bak
+*.upd_tmp
+*.lnk
+__pycache__/
+*.py[cod]
+
+# Eigene Bild-Assets
+Scenes/
+Portraits/
