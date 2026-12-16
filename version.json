@@ -1,4 +1,4 @@
 {
-  "version": "1.0.3",
-  "notes": "Cloud-URL-Dialog & GitHub-Sync-Ausschluss (Privat-Flag, externe URLs und Privat-Ordner)"
+  "version": "1.0.4",
+  "notes": "Sauberer Server-Neustart nach Auto-Update (Port-Wartezeit)"
 }

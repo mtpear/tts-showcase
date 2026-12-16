@@ -1929,8 +1929,14 @@ class ShowcaseHandler(http.server.BaseHTTPRequestHandler):
                 res = perform_self_update()
                 self._send_json(200, res)
                 def _restart():
-                    time.sleep(0.35)
-                    subprocess.Popen([sys.executable] + sys.argv)
+                    time.sleep(0.25)
+                    args = [a for a in sys.argv if a not in ("--open", "--restarted")] + ["--restarted"]
+                    subprocess.Popen([sys.executable] + args)
+                    if _HTTP_SERVER is not None:
+                        try:
+                            _HTTP_SERVER.socket.close()
+                        except Exception:
+                            pass
                     os._exit(0)
                 threading.Thread(target=_restart, daemon=True).start()
             elif parsed.path == "/api/shutdown":
@@ -1955,20 +1961,32 @@ def _get_lan_ip():
     return None
 
 
+_HTTP_SERVER = None
+
+
 def main():
-    global ACTIVE_SCENE, SERVER_HOST
+    global ACTIVE_SCENE, SERVER_HOST, _HTTP_SERVER
     ACTIVE_SCENE = get_saved_active_scene()
     if "--lan" in sys.argv:
         SERVER_HOST = "0.0.0.0"
     open_browser = "--open" in sys.argv
+    restarted = "--restarted" in sys.argv
     url = f"http://127.0.0.1:{SERVER_PORT}"
-    try:
-        server = http.server.ThreadingHTTPServer((SERVER_HOST, SERVER_PORT), ShowcaseHandler)
-    except OSError:
-        if open_browser:
-            webbrowser.open(url)
-            return
-        raise
+    server = None
+    attempts = 15 if restarted else 1
+    for attempt in range(attempts):
+        try:
+            server = http.server.ThreadingHTTPServer((SERVER_HOST, SERVER_PORT), ShowcaseHandler)
+            break
+        except OSError:
+            if attempt < attempts - 1:
+                time.sleep(0.2)
+                continue
+            if open_browser:
+                webbrowser.open(url)
+                return
+            raise
+    _HTTP_SERVER = server
 
     if sys.stdout:
         print(f"TTS Showcase running at {url}")
