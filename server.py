@@ -319,6 +319,18 @@ def get_show_name(rel_path, settings=None):
     return bool(st.get(rel_path, {}).get("show_name", True))
 
 
+def is_private_rel_path(rel_path):
+    parts = [p.strip().lower() for p in str(rel_path or "").replace("\\", "/").split("/") if p]
+    return "privat" in parts or "private" in parts
+
+
+def get_no_github(rel_path, settings=None):
+    if is_private_rel_path(rel_path):
+        return True
+    st = settings if settings is not None else load_settings()
+    return bool(st.get(rel_path, {}).get("no_github", False))
+
+
 def get_scene_cast(rel_path, settings=None):
     st = settings if settings is not None else load_settings()
     cast = st.get(rel_path, {}).get("cast", [])
@@ -674,6 +686,13 @@ def github_sync_images(rel_paths=None):
     skipped = 0
 
     for rel_p in targets:
+        if get_no_github(rel_p, settings):
+            skipped += 1
+            continue
+        existing_url = str(urls.get(rel_p, "") or "").strip()
+        if existing_url and "raw.githubusercontent.com" not in existing_url:
+            skipped += 1
+            continue
         abs_p = resolve_logical_rel_path(rel_p, settings)
         if not abs_p or not os.path.isfile(abs_p):
             continue
@@ -744,6 +763,7 @@ def list_workspace_images():
                     "cloud_url": c_url,
                     "is_online": bool(c_url),
                     "show_name": get_show_name(rel_p, settings),
+                    "no_github": get_no_github(rel_p, settings),
                     "cast": get_scene_cast(rel_p, settings) if folder == "Scenes" else [],
                     "hidden": get_scene_hidden(rel_p, settings) if folder == "Scenes" else False,
                     "enemies": get_scene_enemies(rel_p, settings) if folder == "Scenes" else [],
@@ -1563,6 +1583,15 @@ class ShowcaseHandler(http.server.BaseHTTPRequestHandler):
                     urls.pop(rel_path, None)
                 save_urls(urls)
                 self._send_json(200, {"ok": True, "cloud_url": norm_url})
+            elif parsed.path == "/api/no-github":
+                rel_path = body["rel_path"]
+                no_gh = bool(body.get("no_github", False))
+                settings = load_settings()
+                entry = settings.get(rel_path, {})
+                entry["no_github"] = no_gh
+                settings[rel_path] = entry
+                save_settings(settings)
+                self._send_json(200, {"ok": True, "rel_path": rel_path, "no_github": no_gh})
             elif parsed.path == "/api/toggle-name":
                 rel_path = body["rel_path"]
                 show_name = bool(body.get("show_name", True))

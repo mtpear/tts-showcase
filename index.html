@@ -883,6 +883,8 @@
     }
     .scene-meta-status.online { color: #9dd47f; }
     .scene-meta-status.local { color: #e2b063; }
+    .scene-meta-status.private { color: #b7c2d6; }
+    .scene-meta-status.cloud { color: #8ec5e8; }
     .scene-list-actions {
       display: flex;
       align-items: center;
@@ -896,7 +898,8 @@
       white-space: nowrap;
     }
     .scene-list-actions .scene-list-hide-btn,
-    .scene-list-actions .portrait-list-cast-btn {
+    .scene-list-actions .portrait-list-cast-btn,
+    .scene-list-actions .item-url-btn {
       width: 26px;
       height: 26px;
       padding: 0;
@@ -913,8 +916,27 @@
     .card.is-scene:hover .scene-list-hide-btn,
     .card.is-hidden-scene .scene-list-hide-btn,
     .card.is-portrait:hover .portrait-list-cast-btn,
-    .scene-list-actions .portrait-list-cast-btn.in-cast {
+    .scene-list-actions .portrait-list-cast-btn.in-cast,
+    .card:hover .item-url-btn,
+    .scene-list-actions .item-url-btn.has-custom-url,
+    .scene-list-actions .item-url-btn.is-private {
       opacity: 1;
+    }
+    .scene-list-actions .item-url-btn:hover {
+      background: #232d3b;
+      border-color: #4b6b94;
+      color: #b7d7ff;
+      opacity: 1;
+    }
+    .scene-list-actions .item-url-btn.has-custom-url {
+      background: #1b2e3d;
+      border-color: #3f6f94;
+      color: #8ec5e8;
+    }
+    .scene-list-actions .item-url-btn.is-private:not(.has-custom-url) {
+      background: #2a2836;
+      border-color: #5b5778;
+      color: #c7c3e6;
     }
     .scene-list-actions .scene-list-hide-btn:hover,
     .scene-list-actions .portrait-list-cast-btn.in-cast:hover {
@@ -1604,6 +1626,35 @@
     </div>
   </div>
 
+  <div id="image-url-modal" class="modal-backdrop" onclick="if (event.target === this) closeImageUrlModal()">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="img-url-title">Cloud-URL &amp; Datenschutz</h2>
+        <button onclick="closeImageUrlModal()">×</button>
+      </div>
+      <div style="padding:16px 18px; display:flex; flex-direction:column; gap:12px;">
+        <label class="switch-row" style="cursor:pointer; color:var(--text);">
+          <span>Privat (nie mit GitHub syncen)</span>
+          <span class="switch">
+            <input id="img-no-github" type="checkbox" />
+            <span class="slider-sw"></span>
+          </span>
+        </label>
+        <label style="font-size:12px; color:var(--muted);">Externe Bild-URL (z. B. Dropbox oder Steam Cloud)
+          <input id="img-custom-url" type="text" placeholder="https://www.dropbox.com/s/..." style="width:100%; margin-top:4px;" />
+        </label>
+        <div style="font-size:11px; color:var(--muted);">
+          Dropbox-Links werden automatisch mit <code>?raw=1</code> gespeichert. Bilder mit externer URL (nicht GitHub) oder „Privat“-Markierung werden beim GitHub-Sync übersprungen.
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="img-url-clear-btn" class="danger" style="margin-right:auto; display:none;" onclick="clearImageUrlModal()">URL entfernen</button>
+        <button onclick="closeImageUrlModal()">Abbrechen</button>
+        <button class="primary" onclick="saveImageUrlModal()">Speichern</button>
+      </div>
+    </div>
+  </div>
+
   <div id="settings-modal" class="modal-backdrop" onclick="if (event.target === this) closeSettingsModal()">
     <div class="modal-card">
       <div class="modal-header">
@@ -2235,6 +2286,63 @@
       }
     }
 
+    let editingUrlRelPath = null;
+
+    function openImageUrlModal(relPath) {
+      const im = allImages.find(x => x.rel_path === relPath);
+      if (!im) return;
+      editingUrlRelPath = relPath;
+      document.getElementById("img-url-title").textContent = `URL & Schutz: ${im.name}`;
+      document.getElementById("img-no-github").checked = Boolean(im.no_github);
+      document.getElementById("img-custom-url").value = im.cloud_url || "";
+      document.getElementById("img-url-clear-btn").style.display = im.cloud_url ? "inline-block" : "none";
+      document.getElementById("image-url-modal").classList.add("open");
+    }
+
+    function closeImageUrlModal() {
+      editingUrlRelPath = null;
+      document.getElementById("image-url-modal").classList.remove("open");
+    }
+
+    async function saveImageUrlModal() {
+      if (!editingUrlRelPath) return;
+      const relPath = editingUrlRelPath;
+      const urlVal = document.getElementById("img-custom-url").value.trim();
+      let noGh = document.getElementById("img-no-github").checked;
+      if (urlVal && !urlVal.includes("raw.githubusercontent.com")) {
+        noGh = true;
+      }
+      const r1 = await fetch("/api/no-github", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rel_path: relPath, no_github: noGh })
+      });
+      const d1 = await r1.json();
+      if (!d1.ok) {
+        toast("Fehler: " + d1.error);
+        return;
+      }
+      const r2 = await fetch("/api/url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rel_path: relPath, cloud_url: urlVal })
+      });
+      const d2 = await r2.json();
+      if (d2.ok) {
+        closeImageUrlModal();
+        await loadImages();
+        toast(d2.cloud_url ? "Cloud-URL gespeichert & vor GitHub-Sync geschützt" : (noGh ? "Als privat (kein GitHub-Sync) gespeichert" : "Einstellung gespeichert"));
+      } else {
+        toast("Fehler: " + d2.error);
+      }
+    }
+
+    async function clearImageUrlModal() {
+      if (!editingUrlRelPath) return;
+      document.getElementById("img-custom-url").value = "";
+      await saveImageUrlModal();
+    }
+
     function openGithubModal() {
       const gh = state.github || { owner: "mtpear", repo: "symbaroum-assets", branch: "main", has_token: false };
       document.getElementById("gh-owner").value = gh.owner || "";
@@ -2436,6 +2544,10 @@
       const eyeSvg = im.hidden
         ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`
         : `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`;
+      const linkSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`;
+      const hasCustomUrl = Boolean(im.is_online && !String(im.cloud_url || "").includes("raw.githubusercontent.com"));
+      const isPrivateNoGh = Boolean(im.no_github);
+      const urlBtnHtml = `<button class="item-url-btn ${isPrivateNoGh ? "is-private" : ""} ${hasCustomUrl ? "has-custom-url" : ""}" draggable="false" title="Cloud-URL / GitHub-Ausschluss bearbeiten" onclick="event.stopPropagation(); openImageUrlModal('${relEsc}')">${linkSvg}</button>`;
 
       if (!isPort) {
         const castCount = Array.isArray(im.cast) ? im.cast.length : 0;
@@ -2448,10 +2560,13 @@
         const activePill = isActiveScene
           ? `<span class="active-scene-pill">● Aktiv</span>`
           : (isSelectedScene ? `<span class="selected-scene-pill">Ausgewählt</span>` : "");
-        const localWarnHtml = !im.is_online
-          ? `<span class="scene-meta-status local">Nur Lokal</span>`
+        const privateWarnHtml = isPrivateNoGh
+          ? `<span class="scene-meta-status private" title="Vom GitHub-Sync ausgeschlossen">🔒 Privat</span>`
           : "";
-        const metaItems = [activePill, localWarnHtml].filter(Boolean).join("");
+        const localWarnHtml = hasCustomUrl
+          ? `<span class="scene-meta-status cloud" title="Externe Cloud-URL (kein GitHub-Sync)">☁ Cloud-URL</span>`
+          : (!im.is_online ? `<span class="scene-meta-status local">Nur Lokal</span>` : "");
+        const metaItems = [activePill, privateWarnHtml, localWarnHtml].filter(Boolean).join("");
         const metaLineHtml = metaItems ? `<div class="scene-meta-line">${metaItems}</div>` : "";
 
         return `
@@ -2469,6 +2584,7 @@
               <div class="scene-list-actions">
                 ${sceneBtn}
                 ${castBtn}
+                ${urlBtnHtml}
                 ${sceneEyeBtn}
               </div>
             </div>
@@ -2499,9 +2615,12 @@
       const activePill = isActivePortrait
         ? `<span class="active-scene-pill">● Aktiv · ${portraitSideLabel}</span>`
         : "";
-      const localWarnHtml = !im.is_online
-        ? `<span class="scene-meta-status local">Nur Lokal</span>`
+      const privateWarnHtml = isPrivateNoGh
+        ? `<span class="scene-meta-status private" title="Vom GitHub-Sync ausgeschlossen">🔒 Privat</span>`
         : "";
+      const localWarnHtml = hasCustomUrl
+        ? `<span class="scene-meta-status cloud" title="Externe Cloud-URL (kein GitHub-Sync)">☁ Cloud-URL</span>`
+        : (!im.is_online ? `<span class="scene-meta-status local">Nur Lokal</span>` : "");
       const nameToggleHtml = `
         <label class="portrait-name-toggle" title="Anzeigename in TTS ein-/ausblenden" onclick="event.stopPropagation()">
           <span>TTS-Name</span>
@@ -2524,6 +2643,7 @@
               </div>
               <div class="scene-meta-line">
                 ${nameToggleHtml}
+                ${privateWarnHtml}
                 ${localWarnHtml}
                 ${activePill}
               </div>
@@ -2532,6 +2652,7 @@
               ${leftBtn}
               ${centerBtn}
               ${rightBtn}
+              ${urlBtnHtml}
               ${portraitCastBtn}
             </div>
           </div>
@@ -3640,7 +3761,7 @@
     function updateGithubUnsyncedBadge() {
       const pill = document.getElementById("gh-unsynced-pill");
       if (!pill) return;
-      const unsynced = allImages.filter(im => !im.is_online || !String(im.cloud_url || "").includes("raw.githubusercontent.com")).length;
+      const unsynced = allImages.filter(im => !im.no_github && !im.is_online).length;
       if (unsynced > 0) {
         pill.textContent = `${unsynced} nicht mit GitHub gesynct`;
         pill.style.display = "inline-block";

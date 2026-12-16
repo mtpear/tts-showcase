@@ -1,4 +1,4 @@
 {
-  "version": "1.0.2",
-  "notes": "Grid Projection für Szenen-Tokens aktiviert; GitHub-Sync-Defaults neutralisiert"
+  "version": "1.0.3",
+  "notes": "Cloud-URL-Dialog & GitHub-Sync-Ausschluss (Privat-Flag, externe URLs und Privat-Ordner)"
 }
