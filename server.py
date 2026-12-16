@@ -373,6 +373,68 @@ def get_scene_portrait_preset(rel_path, settings=None):
     return sanitize_portrait_preset(st.get(rel_path, {}).get("portrait_preset"))
 
 
+def sanitize_scene_music(raw):
+    if not isinstance(raw, dict):
+        return {"tracks": [], "auto_track": "", "auto_play": False}
+    seen = set()
+    tracks = []
+    for t in (raw.get("tracks") or []):
+        ts = str(t or "").strip()
+        if ts and ts not in seen:
+            seen.add(ts)
+            tracks.append(ts)
+    auto_track = str(raw.get("auto_track") or "").strip()
+    if auto_track and auto_track not in seen:
+        auto_track = ""
+    auto_play = bool(raw.get("auto_play", False)) and bool(auto_track)
+    return {"tracks": tracks, "auto_track": auto_track, "auto_play": auto_play}
+
+
+def get_scene_music(rel_path, settings=None):
+    st = settings if settings is not None else load_settings()
+    return sanitize_scene_music(st.get(rel_path, {}).get("music"))
+
+
+def get_music_cast_cfg(settings=None):
+    st = settings if settings is not None else load_settings()
+    raw = st.get("_music_cast")
+    if not isinstance(raw, dict):
+        return {"url": "", "token": ""}
+    url = str(raw.get("url") or "").strip().rstrip("/")
+    token = str(raw.get("token") or "").strip()
+    return {"url": url, "token": token}
+
+
+def _music_cast_request(method, endpoint, payload=None, cfg=None, timeout=3.5):
+    mc = cfg if cfg is not None else get_music_cast_cfg()
+    if not mc["url"] or not mc["token"]:
+        raise ValueError("Music Cast ist nicht konfiguriert.")
+    target_url = f"{mc['url']}{endpoint}"
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {"x-auth-token": mc["token"], "Accept": "application/json"}
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(target_url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+            return json.loads(raw) if raw.strip() else {"ok": True}
+    except urllib.error.HTTPError as e:
+        err_txt = e.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Music Cast HTTP {e.code}: {err_txt}")
+    except urllib.error.URLError as e:
+        raise RuntimeError(f"Music Cast nicht erreichbar: {e.reason}")
+
+
+def _play_music_track_looped(filename, cfg=None):
+    res = _music_cast_request("POST", "/api/host/local/play", {"filename": filename, "mode": "now"}, cfg=cfg)
+    try:
+        _music_cast_request("POST", "/api/host/loop-current", {"loop": True}, cfg=cfg)
+    except Exception:
+        pass
+    return res
+
+
 def get_scene_order(settings=None):
     st = settings if settings is not None else load_settings()
     order = st.get("_scene_order", [])
@@ -769,6 +831,7 @@ def list_workspace_images():
                     "enemies": get_scene_enemies(rel_p, settings) if folder == "Scenes" else [],
                     "show_hp": get_scene_show_hp(rel_p, settings) if folder == "Scenes" else True,
                     "portrait_preset": get_scene_portrait_preset(rel_p, settings) if folder == "Scenes" else None,
+                    "music": get_scene_music(rel_p, settings) if folder == "Scenes" else None,
                 })
 
     order = get_scene_order(settings)
@@ -1500,6 +1563,7 @@ def perform_self_update():
 def public_state():
     gh = load_github_cfg()
     settings = load_settings()
+    mc = get_music_cast_cfg(settings)
     return {
         "version": get_local_version(),
         "left": ACTIVE_PORTRAITS["left"],
@@ -1511,6 +1575,11 @@ def public_state():
         "ini_dice": sorted(ACTIVE_INI_DICE),
         "debug": get_debug_mode(settings),
         "folders": get_configured_folders(settings),
+        "music_cast": {
+            "enabled": bool(mc["url"] and mc["token"]),
+            "url": mc["url"],
+            "has_token": bool(mc["token"]),
+        },
         "github": {
             "owner": gh["owner"],
             "repo": gh["repo"],
@@ -1569,6 +1638,40 @@ class ShowcaseHandler(http.server.BaseHTTPRequestHandler):
             self._send_json(200, {"tts_connected": check_tts_reachable()})
         elif parsed.path == "/api/update-check":
             self._send_json(200, check_for_updates())
+        elif parsed.path == "/api/music/state":
+            try:
+                data = _music_cast_request("GET", "/api/host/state")
+                self._send_json(200, {"ok": True, **data})
+            except Exception as e:
+                self._send_json(200, {"ok": False, "error": str(e)})
+        elif parsed.path == "/api/music/stream":
+            mc = get_music_cast_cfg()
+            if not mc["url"] or not mc["token"]:
+                self.send_error(400, "Music Cast nicht konfiguriert")
+                return
+            stream_url = f"{mc['url']}/stream"
+            req = urllib.request.Request(stream_url, headers={"x-auth-token": mc["token"]})
+            try:
+                self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                with urllib.request.urlopen(req, timeout=10) as upstream:
+                    self.send_response(200)
+                    self.send_header("Content-Type", upstream.headers.get("Content-Type") or "audio/mpeg")
+                    self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+                    self.end_headers()
+                    read_fn = getattr(upstream, "read1", upstream.read)
+                    while True:
+                        chunk = read_fn(2048)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        self.wfile.flush()
+            except (ConnectionAbortedError, BrokenPipeError):
+                pass
+            except Exception:
+                try:
+                    self.send_error(502, "Music Cast Stream nicht erreichbar")
+                except Exception:
+                    pass
         elif parsed.path == "/api/browse-dirs":
             qs = urllib.parse.parse_qs(parsed.query)
             p = (qs.get("path") or [""])[0]
@@ -1715,6 +1818,17 @@ class ShowcaseHandler(http.server.BaseHTTPRequestHandler):
                         if ACTIVE_PORTRAITS["left"] or ACTIVE_PORTRAITS["center"] or ACTIVE_PORTRAITS["right"]:
                             clear_all_portraits(size_mult)
                         st = public_state()
+                    if rel_path_for_scene:
+                        sc_music = get_scene_music(rel_path_for_scene)
+                        mc_cfg = get_music_cast_cfg()
+                        auto_track = sc_music["auto_track"]
+                        if sc_music["auto_play"] and auto_track and mc_cfg["url"] and mc_cfg["token"]:
+                            def _auto_play_music(fn=auto_track, cfg=mc_cfg):
+                                try:
+                                    _play_music_track_looped(fn, cfg=cfg)
+                                except Exception:
+                                    pass
+                            threading.Thread(target=_auto_play_music, daemon=True).start()
                     self._send_json(200, {"ok": True, "kind": "scene", "mode": mode, "state": st, "reply": reply})
                 else:
                     with STATE_LOCK:
@@ -1839,6 +1953,56 @@ class ShowcaseHandler(http.server.BaseHTTPRequestHandler):
                 settings[rel_path] = entry
                 save_settings(settings)
                 self._send_json(200, {"ok": True, "rel_path": rel_path, "show_hp": show_hp})
+            elif parsed.path == "/api/scene-music":
+                rel_path = str(body.get("rel_path") or "").strip()
+                if not rel_path:
+                    self._send_json(400, {"ok": False, "error": "Szenen-Pfad fehlt."})
+                    return
+                clean = sanitize_scene_music(body.get("music"))
+                settings = load_settings()
+                entry = settings.get(rel_path, {})
+                entry["music"] = clean
+                settings[rel_path] = entry
+                save_settings(settings)
+                self._send_json(200, {"ok": True, "rel_path": rel_path, "music": clean})
+            elif parsed.path == "/api/music/config":
+                settings = load_settings()
+                mc = get_music_cast_cfg(settings)
+                if "url" in body:
+                    mc["url"] = str(body.get("url") or "").strip().rstrip("/")
+                if body.get("clear_token"):
+                    mc["token"] = ""
+                elif body.get("token"):
+                    mc["token"] = str(body.get("token") or "").strip()
+                settings["_music_cast"] = mc
+                save_settings(settings)
+                with STATE_LOCK:
+                    st = public_state()
+                self._send_json(200, {"ok": True, "state": st})
+            elif parsed.path == "/api/music/play":
+                filename = str(body.get("filename") or "").strip()
+                if not filename:
+                    self._send_json(400, {"ok": False, "error": "Dateiname fehlt."})
+                    return
+                res = _play_music_track_looped(filename)
+                self._send_json(200, {"ok": True, **res})
+            elif parsed.path == "/api/music/control":
+                action = str(body.get("action") or "").strip().lower()
+                if action not in ("pause", "resume", "stop"):
+                    self._send_json(400, {"ok": False, "error": "Ungültige Aktion."})
+                    return
+                res = _music_cast_request("POST", f"/api/host/{action}", {})
+                self._send_json(200, {"ok": True, **res})
+            elif parsed.path == "/api/music/settings":
+                payload = {}
+                for k in ("fadeInSec", "fadeOutSec", "crossfadeSec"):
+                    if k in body and body[k] is not None:
+                        try:
+                            payload[k] = max(0.0, min(20.0, float(body[k])))
+                        except (TypeError, ValueError):
+                            pass
+                res = _music_cast_request("POST", "/api/host/settings", payload)
+                self._send_json(200, {"ok": True, **res})
             elif parsed.path == "/api/scene-portrait-preset":
                 rel_path = str(body.get("rel_path") or "").strip()
                 if not rel_path:

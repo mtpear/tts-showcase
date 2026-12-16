@@ -938,6 +938,165 @@
       border-color: #5b5778;
       color: #c7c3e6;
     }
+    .scene-list-actions .scene-music-btn.has-music {
+      background: #1d2d24;
+      border-color: #467a59;
+      color: #96dfb0;
+      opacity: 1;
+    }
+    .scene-music-panel {
+      background: #1a1713;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      margin-bottom: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .music-now-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .music-player-bar {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 95;
+      background: #1a1713;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 8px 14px;
+      min-width: 280px;
+      max-width: min(520px, calc(100vw - 32px));
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      display: none;
+    }
+    .music-folder-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .music-folder-head {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--accent);
+      padding: 6px 4px 2px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .music-now-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: #efe7da;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex: 1;
+      min-width: 100px;
+    }
+    .music-now-title.is-idle {
+      color: var(--muted);
+      font-weight: 400;
+    }
+    .music-ctrl-btns {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .music-ctrl-btns button {
+      padding: 3px 8px;
+      font-size: 11px;
+      border-radius: 6px;
+    }
+    .music-vol-slider {
+      width: 72px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .music-tracks-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .music-tracks-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .music-track-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 8px;
+      border-radius: 7px;
+      background: #141210;
+      border: 1px solid var(--border);
+      cursor: pointer;
+      font-size: 12px;
+      text-align: left;
+      transition: border-color 0.12s ease, background 0.12s ease;
+    }
+    .music-track-row:hover {
+      border-color: #7fa668;
+      background: #1e211b;
+    }
+    .music-track-row.is-playing {
+      border-color: var(--accent);
+      background: #1e2b18;
+      color: #c8f0b4;
+    }
+    .music-track-name {
+      flex: 1;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .music-auto-badge {
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: #382c16;
+      border: 1px solid #b5893d;
+      color: #f0cb82;
+      flex-shrink: 0;
+    }
+    .music-opt-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 7px;
+      background: #141210;
+      border: 1px solid var(--border);
+      font-size: 12px;
+    }
+    .music-opt-row label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      min-width: 0;
+      cursor: pointer;
+    }
+    .music-opt-title {
+      flex: 1;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     .scene-list-actions .scene-list-hide-btn:hover,
     .scene-list-actions .portrait-list-cast-btn.in-cast:hover {
       background: #642626;
@@ -1442,6 +1601,7 @@
           </div>
         </div>
       </div>
+      <div id="scene-music-panel" class="scene-music-panel" style="display:none;"></div>
       <div id="grid-scenes" class="grid scenes-grid"></div>
     </section>
     <section class="pane pane-portraits">
@@ -1576,7 +1736,26 @@
       <div id="enemies-list" class="enemies-list" ondragover="onEnemiesListDragOver(event)" ondrop="onEnemiesListDrop(event)"></div>
     </section>
   </div>
+  <div id="music-player-bar" class="music-player-bar"></div>
+  <audio id="mc-monitor-audio" preload="none" style="display:none;"></audio>
   <div id="toast"></div>
+
+  <div id="scene-music-modal" class="modal-backdrop" onclick="if (event.target === this) closeSceneMusicModal()">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="scene-music-modal-title">Szenen-Musik</h2>
+        <button onclick="closeSceneMusicModal()">×</button>
+      </div>
+      <div class="modal-tools">
+        <input id="music-modal-search" type="search" autocomplete="off" placeholder="Song suchen..." oninput="renderSceneMusicModalList()" />
+      </div>
+      <div id="scene-music-modal-list" class="modal-list" style="display:flex; flex-direction:column; gap:6px; flex:1; min-height:0;"></div>
+      <div class="modal-footer">
+        <button onclick="closeSceneMusicModal()">Abbrechen</button>
+        <button class="primary" onclick="saveSceneMusicModal()">Speichern</button>
+      </div>
+    </div>
+  </div>
 
   <div id="cast-modal" class="modal-backdrop" onclick="if (event.target === this) closeCastModal()">
     <div class="modal-card">
@@ -1615,7 +1794,7 @@
           <input id="gh-branch" type="text" style="width:100%; margin-top:4px;" />
         </label>
         <label style="font-size:12px; color:var(--muted);">Fine-grained Personal Access Token (wird nur lokal in github.json gespeichert)
-          <input id="gh-token" type="password" style="width:100%; margin-top:4px;" placeholder="github_pat_... (leer lassen zum Behalten)" />
+          <input id="gh-token" type="password" autocomplete="new-password" style="width:100%; margin-top:4px;" placeholder="github_pat_... (leer lassen zum Behalten)" />
         </label>
       </div>
       <div class="modal-footer">
@@ -1678,6 +1857,15 @@
         </div>
         <div style="font-size:12px; color:var(--muted); line-height:1.45;">
           Relative Pfade (z. B. <code>Scenes</code>) beziehen sich auf den Projektordner; absolute Pfade (z. B. <code>D:\Assets\Scenes</code>) sind ebenfalls möglich. Unterordner werden rekursiv durchsucht.
+        </div>
+        <div style="border-top:1px solid var(--border); padding-top:10px; display:flex; flex-direction:column; gap:8px;">
+          <div style="font-size:12px; font-weight:600; color:var(--text);">Music Cast Integration (optional)</div>
+          <label style="font-size:12px; color:var(--muted);">Music Cast URL
+            <input id="cfg-mc-url" type="text" placeholder="http://127.0.0.1:3000" style="width:100%; margin-top:4px;" />
+          </label>
+          <label style="font-size:12px; color:var(--muted);">Music Cast Host-Token <span id="cfg-mc-token-status"></span>
+            <input id="cfg-mc-token" type="password" autocomplete="new-password" style="width:100%; margin-top:4px;" placeholder="Host-Token aus Music Cast (leer lassen zum Behalten)" />
+          </label>
         </div>
       </div>
       <div class="modal-footer">
@@ -1881,6 +2069,10 @@
           localStorage.setItem("showcase_selected_scene", relPath || "");
           const sc = allImages.find(x => x.rel_path === relPath);
           setCastFilter(sc && Array.isArray(sc.cast) && sc.cast.length > 0);
+          if (state.music_cast && state.music_cast.enabled && sc && sc.music && sc.music.auto_play && sc.music.auto_track) {
+            startMusicMonitor();
+          }
+          setTimeout(loadMusicState, 400);
         }
         syncDebugToggle();
         render();
@@ -2198,10 +2390,17 @@
       const f = state.folders || { Scenes: "Scenes", Portraits: "Portraits" };
       document.getElementById("cfg-scenes-dir").value = f.Scenes || "Scenes";
       document.getElementById("cfg-portraits-dir").value = f.Portraits || "Portraits";
+      const mc = state.music_cast || {};
+      document.getElementById("cfg-mc-url").value = mc.url || "";
+      document.getElementById("cfg-mc-token").value = "";
+      const tokEl = document.getElementById("cfg-mc-token-status");
+      if (tokEl) tokEl.textContent = mc.has_token ? "(gespeichert)" : "(nicht gesetzt)";
       document.getElementById("settings-modal").classList.add("open");
     }
 
     function closeSettingsModal() {
+      const tokEl = document.getElementById("cfg-mc-token");
+      if (tokEl) tokEl.value = "";
       document.getElementById("settings-modal").classList.remove("open");
     }
 
@@ -2264,25 +2463,380 @@
     async function saveSettingsModal() {
       const scenesDir = document.getElementById("cfg-scenes-dir").value.trim() || "Scenes";
       const portraitsDir = document.getElementById("cfg-portraits-dir").value.trim() || "Portraits";
+      const mcUrl = document.getElementById("cfg-mc-url").value.trim();
+      const mcToken = document.getElementById("cfg-mc-token").value.trim();
+
       const res = await fetch("/api/folders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ Scenes: scenesDir, Portraits: portraitsDir })
       });
       const data = await res.json();
-      if (data.ok) {
-        if (data.state) {
+      if (!data.ok) {
+        toast("Fehler: " + data.error);
+        return;
+      }
+
+      const mcPayload = { url: mcUrl };
+      if (mcToken) mcPayload.token = mcToken;
+      const mcRes = await fetch("/api/music/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(mcPayload)
+      });
+      const mcData = await mcRes.json();
+      if (mcData.ok && mcData.state) {
+        state = mcData.state;
+      } else if (data.state) {
         state = data.state;
-        if (!selectedSceneRelPath && data.state.selected_scene) {
-          selectedSceneRelPath = data.state.selected_scene;
-          localStorage.setItem("showcase_selected_scene", selectedSceneRelPath);
+      }
+      if (!selectedSceneRelPath && state.selected_scene) {
+        selectedSceneRelPath = state.selected_scene;
+        localStorage.setItem("showcase_selected_scene", selectedSceneRelPath);
+      }
+      closeSettingsModal();
+      await loadImages();
+      if (state.music_cast && state.music_cast.enabled) {
+        await loadMusicState();
+      }
+      toast("Einstellungen gespeichert.");
+    }
+
+    let musicCastData = null; // { ok, state, library }
+    let editingMusicSceneRelPath = null;
+    let editingMusicSelection = new Set();
+    let editingMusicAutoTrack = "";
+    let musicModalFilteredTracks = [];
+    let scenePanelTracks = [];
+    let musicMonitorActive = false;
+    let musicMonitorVolume = (() => {
+      const saved = parseFloat(localStorage.getItem("showcase_music_volume"));
+      return Number.isFinite(saved) ? Math.max(0, Math.min(1, saved)) : 0.7;
+    })();
+
+    function getDirectMusicStreamUrl() {
+      const mc = state.music_cast || {};
+      const listenTok = musicCastData && musicCastData.listenToken ? String(musicCastData.listenToken) : "";
+      if (mc.url && listenTok) {
+        try {
+          const u = new URL(mc.url);
+          if ((u.hostname === "127.0.0.1" || u.hostname === "localhost") && window.location.hostname && window.location.hostname !== "127.0.0.1" && window.location.hostname !== "localhost") {
+            u.hostname = window.location.hostname;
+          }
+          return `${u.origin}/stream?token=${encodeURIComponent(listenTok)}&t=${Date.now()}`;
+        } catch {}
+      }
+      return `/api/music/stream?t=${Date.now()}`;
+    }
+
+    function startMusicMonitor() {
+      const audio = document.getElementById("mc-monitor-audio");
+      if (!audio) return;
+      musicMonitorActive = true;
+      if (!audio.getAttribute("src") || audio.paused) {
+        audio.src = getDirectMusicStreamUrl();
+      }
+      audio.volume = musicMonitorVolume;
+      audio.muted = false;
+      audio.play().catch(() => {});
+    }
+
+    function stopMusicMonitor() {
+      const audio = document.getElementById("mc-monitor-audio");
+      musicMonitorActive = false;
+      if (!audio) return;
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+    }
+
+    function toggleMusicMonitor() {
+      const audio = document.getElementById("mc-monitor-audio");
+      if (!audio) return;
+      if (musicMonitorActive && !audio.paused) {
+        stopMusicMonitor();
+      } else {
+        startMusicMonitor();
+      }
+      renderSceneMusicPanel();
+    }
+
+    function setMusicMonitorVolume(val) {
+      const v = Math.max(0, Math.min(1, parseFloat(val)));
+      if (!Number.isFinite(v)) return;
+      musicMonitorVolume = v;
+      localStorage.setItem("showcase_music_volume", String(v));
+      const audio = document.getElementById("mc-monitor-audio");
+      if (audio) audio.volume = v;
+    }
+
+    function shortTrackTitle(filename) {
+      const base = String(filename || "").split("/").pop().split("\\").pop();
+      return base.replace(/\.[^.]+$/, "") || filename;
+    }
+
+    async function loadMusicState() {
+      if (!state.music_cast || !state.music_cast.enabled) {
+        musicCastData = null;
+        renderSceneMusicPanel();
+        return;
+      }
+      try {
+        const res = await fetch("/api/music/state");
+        const data = await res.json();
+        musicCastData = data;
+      } catch (err) {
+        musicCastData = { ok: false, error: String(err) };
+      }
+      renderSceneMusicPanel();
+    }
+
+    async function playMusicTrack(filename) {
+      startMusicMonitor();
+      try {
+        const res = await fetch("/api/music/play", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ filename })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          toast(`Starte: ${shortTrackTitle(filename)}`);
+          setTimeout(loadMusicState, 250);
+        } else {
+          toast("Musik-Fehler: " + data.error);
+        }
+      } catch (err) {
+        toast("Musik-Fehler: " + err);
+      }
+    }
+
+    async function controlMusic(action) {
+      if (action === "resume") startMusicMonitor();
+      if (action === "stop" || action === "pause") stopMusicMonitor();
+      try {
+        const res = await fetch("/api/music/control", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          setTimeout(loadMusicState, 200);
+        } else {
+          toast("Musik-Fehler: " + data.error);
+        }
+      } catch (err) {
+        toast("Musik-Fehler: " + err);
+      }
+    }
+
+    function renderSceneMusicPanel() {
+      const panel = document.getElementById("scene-music-panel");
+      const playerBar = document.getElementById("music-player-bar");
+      const enabled = Boolean(state.music_cast && state.music_cast.enabled);
+      if (!enabled) {
+        if (panel) panel.style.display = "none";
+        if (playerBar) playerBar.style.display = "none";
+        return;
+      }
+
+      const mcOk = Boolean(musicCastData && musicCastData.ok);
+      const mcSt = mcOk && musicCastData.state ? musicCastData.state : {};
+      const curTrack = mcSt.currentTrack || null;
+      const isPlaying = Boolean(curTrack && mcSt.status === "playing");
+      const isPaused = Boolean(curTrack && mcSt.status === "paused");
+      const curTitle = curTrack
+        ? `${isPaused ? "⏸" : "♪"} ${escapeAttr(curTrack.title || shortTrackTitle(curTrack.filename))}`
+        : (mcOk ? "Kein Track aktiv" : `Music Cast offline${musicCastData && musicCastData.error ? `: ${escapeAttr(musicCastData.error)}` : ""}`);
+
+      if (playerBar) {
+        playerBar.style.display = "block";
+        playerBar.innerHTML = `
+          <div class="music-now-row">
+            <div class="music-now-title ${curTrack ? "" : "is-idle"}" title="${curTitle}">${curTitle}</div>
+            <div class="music-ctrl-btns">
+              <button class="${musicMonitorActive ? "active" : ""}" onclick="toggleMusicMonitor()" title="${musicMonitorActive ? "Mithören stummschalten" : "Mithören aktivieren"}">${musicMonitorActive ? "🔊" : "🔇"}</button>
+              <input class="music-vol-slider" type="range" min="0" max="1" step="0.02" value="${musicMonitorVolume}" oninput="setMusicMonitorVolume(this.value)" title="Mithör-Lautstärke (${Math.round(musicMonitorVolume * 100)}%)" />
+              ${isPaused
+                ? `<button class="primary" onclick="controlMusic('resume')" title="Fortsetzen (Fade-In)">▶</button>`
+                : `<button onclick="controlMusic('pause')" ${!curTrack ? "disabled" : ""} title="Pause">⏸</button>`}
+              <button class="danger" onclick="controlMusic('stop')" ${!curTrack ? "disabled" : ""} title="Stopp (Fade-Out)">⏹</button>
+            </div>
+          </div>
+        `;
+      }
+
+      if (!panel) return;
+      panel.style.display = "flex";
+      const sc = getSelectedSceneItem();
+      const scMusic = (sc && sc.music) ? sc.music : { tracks: [], auto_track: "", auto_play: false };
+      const rawTracks = Array.isArray(scMusic.tracks) ? scMusic.tracks : [];
+      const existingSet = (mcOk && Array.isArray(musicCastData.library))
+        ? new Set(musicCastData.library.map(t => String(t.filename || "")))
+        : null;
+      const tracks = existingSet ? rawTracks.filter(fn => existingSet.has(fn)) : rawTracks;
+      scenePanelTracks = tracks;
+      const curFilename = curTrack ? String(curTrack.filename || "") : "";
+
+      const tracksHtml = !sc
+        ? `<div style="font-size:11px; color:var(--muted);">Keine Szene ausgewählt.</div>`
+        : (tracks.length === 0
+            ? `<div style="font-size:11px; color:var(--muted);">Keine Songs für „${escapeAttr(sc.name)}“ zugeordnet.</div>`
+            : `<div class="music-tracks-list">${tracks.map((fn, idx) => {
+                const playingThis = Boolean(curFilename && curFilename === fn && isPlaying);
+                const isAuto = Boolean(scMusic.auto_play && scMusic.auto_track === fn);
+                return `
+                  <button type="button" class="music-track-row ${playingThis ? "is-playing" : ""}" onclick="playMusicTrack(scenePanelTracks[${idx}])" title="${escapeAttr(fn)} (Klick zum Starten mit Crossfade)">
+                    <span>${playingThis ? "♪" : "▶"}</span>
+                    <span class="music-track-name">${escapeAttr(shortTrackTitle(fn))}</span>
+                    ${isAuto ? `<span class="music-auto-badge" title="Startet automatisch beim Szenenwechsel">Auto</span>` : ""}
+                  </button>
+                `;
+              }).join("")}</div>`);
+
+      panel.innerHTML = `
+        <div class="music-tracks-head">
+          <span>Szenen-Songs${sc ? ` · ${escapeAttr(sc.name)}` : ""}</span>
+          ${sc ? `<button type="button" style="padding:2px 8px; font-size:11px;" onclick="openSceneMusicModal('${sc.rel_path.replace(/'/g, "\\'")}')">+ Songs</button>` : ""}
+        </div>
+        ${tracksHtml}
+      `;
+    }
+
+    async function openSceneMusicModal(relPath) {
+      const sc = allImages.find(x => x.kind === "scene" && x.rel_path === relPath);
+      if (!sc) return;
+      await loadMusicState();
+      editingMusicSceneRelPath = relPath;
+      const cur = sc.music || { tracks: [], auto_track: "", auto_play: false };
+      const existingSet = (musicCastData && musicCastData.ok && Array.isArray(musicCastData.library))
+        ? new Set(musicCastData.library.map(t => String(t.filename || "")))
+        : null;
+      const validTracks = (Array.isArray(cur.tracks) ? cur.tracks : []).filter(fn => !existingSet || existingSet.has(fn));
+      editingMusicSelection = new Set(validTracks);
+      const rawAuto = cur.auto_play ? (cur.auto_track || "") : "";
+      editingMusicAutoTrack = (!existingSet || existingSet.has(rawAuto)) ? rawAuto : "";
+      document.getElementById("scene-music-modal-title").textContent = `Szenen-Musik: ${sc.name}`;
+      document.getElementById("music-modal-search").value = "";
+      renderSceneMusicModalList();
+      document.getElementById("scene-music-modal").classList.add("open");
+    }
+
+    function closeSceneMusicModal() {
+      editingMusicSceneRelPath = null;
+      document.getElementById("scene-music-modal").classList.remove("open");
+    }
+
+    function toggleSceneMusicTrack(idx, checked) {
+      const filename = musicModalFilteredTracks[idx];
+      if (!filename) return;
+      if (checked) {
+        editingMusicSelection.add(filename);
+      } else {
+        editingMusicSelection.delete(filename);
+        if (editingMusicAutoTrack === filename) {
+          editingMusicAutoTrack = "";
         }
       }
-        closeSettingsModal();
-        await loadImages();
-        toast("Einstellungen gespeichert.");
+      renderSceneMusicModalList();
+    }
+
+    function setSceneMusicAutoTrack(idx) {
+      const filename = musicModalFilteredTracks[idx];
+      if (!filename) return;
+      if (editingMusicAutoTrack === filename) {
+        editingMusicAutoTrack = "";
       } else {
-        toast("Fehler: " + data.error);
+        editingMusicSelection.add(filename);
+        editingMusicAutoTrack = filename;
+      }
+      renderSceneMusicModalList();
+    }
+
+    function renderSceneMusicModalList() {
+      const listEl = document.getElementById("scene-music-modal-list");
+      if (!listEl) return;
+      if (!musicCastData || !musicCastData.ok) {
+        listEl.innerHTML = `<div style="color:#e08282; font-size:13px; padding:10px;">Music Cast nicht erreichbar. Prüfe URL &amp; Token in den Einstellungen.</div>`;
+        return;
+      }
+      const lib = Array.isArray(musicCastData.library) ? musicCastData.library : [];
+      const q = (document.getElementById("music-modal-search")?.value || "").trim().toLowerCase();
+      const filtered = lib.filter(t => !q || String(t.filename || "").toLowerCase().includes(q));
+      musicModalFilteredTracks = filtered.map(t => String(t.filename || ""));
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div style="color:var(--muted); font-size:13px; padding:10px;">Keine passenden Songs gefunden.</div>`;
+        return;
+      }
+
+      const groups = new Map();
+      filtered.forEach((t, idx) => {
+        const fn = String(t.filename || "");
+        const slashIdx = Math.max(fn.lastIndexOf("/"), fn.lastIndexOf("\\"));
+        const folder = String(t.folder || (slashIdx >= 0 ? fn.slice(0, slashIdx) : "") || "").trim();
+        if (!groups.has(folder)) groups.set(folder, []);
+        groups.get(folder).push({ fn, idx });
+      });
+      const sortedFolders = Array.from(groups.keys()).sort((a, b) => {
+        if (!a && b) return -1;
+        if (a && !b) return 1;
+        return a.localeCompare(b, "de", { sensitivity: "base" });
+      });
+
+      listEl.innerHTML = sortedFolders.map(folder => {
+        const itemsHtml = groups.get(folder).map(({ fn, idx }) => {
+          const selected = editingMusicSelection.has(fn);
+          const isAuto = selected && editingMusicAutoTrack === fn;
+          return `
+            <div class="music-opt-row">
+              <label>
+                <input type="checkbox" ${selected ? "checked" : ""} onchange="toggleSceneMusicTrack(${idx}, this.checked)" />
+                <span class="music-opt-title" title="${escapeAttr(fn)}">${escapeAttr(shortTrackTitle(fn))}</span>
+              </label>
+              <button type="button" class="${isAuto ? "active" : ""}" style="padding:2px 8px; font-size:11px;" onclick="setSceneMusicAutoTrack(${idx})" title="Diesen Song beim Szenenwechsel automatisch starten">${isAuto ? "★ Auto" : "Auto"}</button>
+            </div>
+          `;
+        }).join("");
+        const folderLabel = folder ? `📁 ${escapeAttr(folder)}` : "📁 Hauptordner";
+        return `
+          <div class="music-folder-group">
+            <div class="music-folder-head">${folderLabel}</div>
+            ${itemsHtml}
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function saveSceneMusicModal() {
+      if (!editingMusicSceneRelPath) return;
+      const relPath = editingMusicSceneRelPath;
+      const tracks = Array.from(editingMusicSelection);
+      const autoTrack = editingMusicAutoTrack && tracks.includes(editingMusicAutoTrack)
+        ? editingMusicAutoTrack
+        : "";
+      const autoPlay = Boolean(autoTrack);
+      try {
+        const res = await fetch("/api/scene-music", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            rel_path: relPath,
+            music: { tracks, auto_track: autoTrack, auto_play: autoPlay }
+          })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          const sc = allImages.find(x => x.rel_path === relPath);
+          if (sc) sc.music = data.music;
+          closeSceneMusicModal();
+          render();
+          toast(`Szenen-Musik gespeichert (${tracks.length} Songs)`);
+        } else {
+          toast("Fehler: " + (data.error || "Speichern fehlgeschlagen"));
+        }
+      } catch (err) {
+        toast("Fehler beim Speichern: " + err);
       }
     }
 
@@ -2555,6 +3109,11 @@
           ? `<button class="danger" onclick="event.stopPropagation(); hideTarget('scene')">Entfernen</button>`
           : `<button class="primary" onclick="event.stopPropagation(); showImage('${relEsc}', '${nameEsc}', 'scene', 'center')">Setzen</button>`;
         const castBtn = `<button onclick="event.stopPropagation(); openCastModal('${relEsc}')" title="Szenen-Cast bearbeiten">Cast (${castCount})</button>`;
+        const musicEnabled = Boolean(state.music_cast && state.music_cast.enabled);
+        const musicCount = im.music && Array.isArray(im.music.tracks) ? im.music.tracks.length : 0;
+        const sceneMusicBtn = musicEnabled
+          ? `<button class="scene-list-hide-btn scene-music-btn ${musicCount > 0 ? "has-music" : ""}" draggable="false" title="Szenen-Musik bearbeiten (${musicCount})" onclick="event.stopPropagation(); openSceneMusicModal('${relEsc}')">🎵</button>`
+          : "";
         const sceneEyeBtn = `<button class="scene-list-hide-btn" draggable="false" title="${im.hidden ? "Szene einblenden" : "Szene ausblenden"}" onclick="event.stopPropagation(); setSceneHidden('${relEsc}', ${!im.hidden})">${eyeSvg}</button>`;
         const dragAttrs = `draggable="true" onclick="selectScene('${relEsc}', event)" ondragstart="onSceneDragStart(event, '${relEsc}')" ondragover="onSceneDragOver(event)" ondragleave="onSceneDragLeave(event)" ondragend="onSceneDragEnd(event)" ondrop="onSceneDrop(event, '${relEsc}')"`;
         const activePill = isActiveScene
@@ -2584,6 +3143,7 @@
               <div class="scene-list-actions">
                 ${sceneBtn}
                 ${castBtn}
+                ${sceneMusicBtn}
                 ${urlBtnHtml}
                 ${sceneEyeBtn}
               </div>
@@ -3817,13 +4377,14 @@
       document.getElementById("grid-scenes").innerHTML = scenes.map((im, i) => renderCard(im, "sc_url", i, leftFull, rightFull)).join("");
       document.getElementById("grid-portraits").innerHTML = portraits.map((im, i) => renderCard(im, "pt_url", i, leftFull, rightFull)).join("");
       renderEnemies();
+      renderSceneMusicPanel();
     }
 
     syncDebugToggle();
-    loadImages();
+    loadImages().then(() => loadMusicState());
     checkStatus();
     checkForUpdates(false);
-    setInterval(checkStatus, 4000);
+    setInterval(() => { checkStatus(); loadMusicState(); }, 4000);
   </script>
 </body>
 </html>

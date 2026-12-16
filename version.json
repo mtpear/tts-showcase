@@ -1,4 +1,4 @@
 {
-  "version": "1.0.6",
-  "notes": "_Upload-Objekt per GMNotes-Suche und automatisches Spawnen (unlocked) in der Tischmitte"
+  "version": "1.0.7",
+  "notes": "Optionale Music-Cast-Integration (Szenen-Songs, Auto-Start, Loop, Player-Leiste mit Mithören & Lautstärke)"
 }
