@@ -1,4 +1,4 @@
 {
-  "version": "1.0.1",
-  "notes": "Einheitliche Z-Höhe für Portraits unabhängig vom Seitenverhältnis"
+  "version": "1.0.2",
+  "notes": "Grid Projection für Szenen-Tokens aktiviert; GitHub-Sync-Defaults neutralisiert"
 }

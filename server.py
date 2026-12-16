@@ -609,7 +609,7 @@ def list_browse_dirs(path_str=""):
 
 
 def load_github_cfg():
-    default = {"owner": "mtpear", "repo": "symbaroum-assets", "branch": "main", "token": ""}
+    default = {"owner": "", "repo": "", "branch": "main", "token": ""}
     if not os.path.exists(GITHUB_JSON):
         return default
     try:
@@ -844,6 +844,7 @@ local data = {{
   Description = "",
   GMNotes = "ANTIGRAVITY_SHOWCASE_SCENE",
   Locked = true,
+  GridProjection = true,
   DragSelectable = false,
   Tooltip = false,
   Autoraise = false,

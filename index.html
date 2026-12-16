@@ -1584,10 +1584,10 @@
       <div style="padding:16px 18px; display:flex; flex-direction:column; gap:10px;">
         <div style="font-size:12px; color:var(--muted);" id="gh-token-status"></div>
         <label style="font-size:12px; color:var(--muted);">Owner
-          <input id="gh-owner" type="text" style="width:100%; margin-top:4px;" />
+          <input id="gh-owner" type="text" placeholder="GitHub-Benutzername" style="width:100%; margin-top:4px;" />
         </label>
         <label style="font-size:12px; color:var(--muted);">Repository
-          <input id="gh-repo" type="text" style="width:100%; margin-top:4px;" />
+          <input id="gh-repo" type="text" placeholder="z. B. tts-assets" style="width:100%; margin-top:4px;" />
         </label>
         <label style="font-size:12px; color:var(--muted);">Branch
           <input id="gh-branch" type="text" style="width:100%; margin-top:4px;" />
@@ -2237,8 +2237,8 @@
 
     function openGithubModal() {
       const gh = state.github || { owner: "mtpear", repo: "symbaroum-assets", branch: "main", has_token: false };
-      document.getElementById("gh-owner").value = gh.owner || "mtpear";
-      document.getElementById("gh-repo").value = gh.repo || "symbaroum-assets";
+      document.getElementById("gh-owner").value = gh.owner || "";
+      document.getElementById("gh-repo").value = gh.repo || "";
       document.getElementById("gh-branch").value = gh.branch || "main";
       document.getElementById("gh-token").value = "";
       document.getElementById("gh-token-status").textContent = gh.has_token
