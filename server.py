@@ -1166,9 +1166,48 @@ for _, o in ipairs(getAllObjects()) do
   if o.getGUID() == "4829d6" or o.getName() == "Ini Dice Monster Symbaroum" then
     tmpl = o
   end
-  if o.getName() == "Antigravity_Upload" then
+  if string.find(gm, "_Upload", 1, true) ~= nil then
+    anchor = o
+  elseif anchor == nil and o.getName() == "Antigravity_Upload" then
     anchor = o
   end
+end
+
+if anchor == nil and {len(entries or [])} > 0 then
+  anchor = spawnObjectData({{
+    data = {{
+      Name = "Custom_Token",
+      Nickname = "",
+      Description = "",
+      GMNotes = "_Upload",
+      Locked = false,
+      Grid = true,
+      Snap = true,
+      DragSelectable = true,
+      Autoraise = true,
+      Sticky = true,
+      Tooltip = false,
+      GridProjection = false,
+      Hands = false,
+      CustomImage = {{
+        ImageURL = "https://steamusercontent-a.akamaihd.net/ugc/10021064844784054182/4D38D3CB34E2C9C3AB1B7278F5A652C75CBB2E63/",
+        ImageSecondaryURL = "",
+        ImageScalar = 1.0,
+        WidthScale = 0.0,
+        CustomToken = {{
+          Thickness = 0.200875163,
+          MergeDistancePixels = 15.0,
+          StandUp = false,
+          Stackable = false,
+        }},
+      }},
+      Transform = {{
+        posX = 0.0, posY = 2.0, posZ = 0.0,
+        rotX = 0.0, rotY = 0.0, rotZ = 0.0,
+        scaleX = 3.675, scaleY = 1.0, scaleZ = 3.675,
+      }},
+    }}
+  }})
 end
 
 local yaw = 0
