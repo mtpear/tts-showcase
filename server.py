@@ -1001,7 +1001,7 @@ for _, it in ipairs(items) do
         WidthScale = 0,
         CustomToken = {{
           Thickness = 0.1,
-          MergeDistancePixels = 15,
+          MergeDistancePixels = 5,
           Stackable = false,
           StandUp = false,
         }},
