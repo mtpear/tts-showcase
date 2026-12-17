@@ -960,11 +960,22 @@
       opacity: 1;
     }
     .scene-list-actions .scene-music-btn:hover,
-    .scene-list-actions .scene-cast-btn:hover,
-    .scene-list-actions .scene-play-btn:not(.is-active):hover {
+    .scene-list-actions .scene-cast-btn:hover {
       background: #232d3b;
       border-color: #4b6b94;
       color: #b7d7ff;
+      opacity: 1;
+    }
+    .scene-list-actions .scene-play-btn {
+      background: #1d2d24;
+      border-color: #467a59;
+      color: #96dfb0;
+      opacity: 1;
+    }
+    .scene-list-actions .scene-play-btn:not(.is-active):hover {
+      background: #27411d;
+      border-color: #5c9146;
+      color: #a8df8d;
       opacity: 1;
     }
     .scene-list-actions .scene-play-btn.is-active {
@@ -1005,15 +1016,34 @@
     .scene-meta-status.auto-music {
       color: #f0cb82;
     }
-    .scene-music-panel {
-      background: #1a1713;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 8px 10px;
-      margin-bottom: 12px;
+    .music-dock {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 95;
       display: flex;
       flex-direction: column;
-      gap: 7px;
+      align-items: stretch;
+      gap: 8px;
+      width: min(460px, calc(100vw - 32px));
+      pointer-events: none;
+    }
+    .music-dock > * {
+      pointer-events: auto;
+    }
+    .scene-music-panel {
+      background: rgba(26, 23, 19, 0.96);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 10px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 220px;
+      overflow-y: auto;
     }
     .music-now-row {
       display: flex;
@@ -1022,17 +1052,11 @@
       gap: 12px;
     }
     .music-player-bar {
-      position: fixed;
-      bottom: 16px;
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 95;
-      background: #1a1713;
+      background: rgba(26, 23, 19, 0.96);
+      backdrop-filter: blur(8px);
       border: 1px solid var(--border);
       border-radius: 999px;
       padding: 8px 14px;
-      min-width: 280px;
-      max-width: min(520px, calc(100vw - 32px));
       box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
       display: none;
     }
@@ -1662,7 +1686,6 @@
           </div>
         </div>
       </div>
-      <div id="scene-music-panel" class="scene-music-panel" style="display:none;"></div>
       <div id="grid-scenes" class="grid scenes-grid"></div>
     </section>
     <section class="pane pane-portraits">
@@ -1797,7 +1820,10 @@
       <div id="enemies-list" class="enemies-list" ondragover="onEnemiesListDragOver(event)" ondrop="onEnemiesListDrop(event)"></div>
     </section>
   </div>
-  <div id="music-player-bar" class="music-player-bar"></div>
+  <div id="music-dock" class="music-dock">
+    <div id="scene-music-panel" class="scene-music-panel" style="display:none;"></div>
+    <div id="music-player-bar" class="music-player-bar"></div>
+  </div>
   <audio id="mc-monitor-audio" preload="none" style="display:none;"></audio>
   <div id="toast"></div>
 
@@ -2726,9 +2752,11 @@
       const panel = document.getElementById("scene-music-panel");
       const playerBar = document.getElementById("music-player-bar");
       const enabled = Boolean(state.music_cast && state.music_cast.enabled);
+      const splitEl = document.getElementById("split-view");
       if (!enabled) {
         if (panel) panel.style.display = "none";
         if (playerBar) playerBar.style.display = "none";
+        if (splitEl) splitEl.style.paddingBottom = "";
         return;
       }
 
@@ -2758,41 +2786,39 @@
         `;
       }
 
-      if (!panel) return;
-      panel.style.display = "flex";
-      const sc = getSelectedSceneItem();
-      const scMusic = (sc && sc.music) ? sc.music : { tracks: [], auto_track: "", auto_play: false };
-      const rawTracks = Array.isArray(scMusic.tracks) ? scMusic.tracks : [];
-      const existingSet = (mcOk && Array.isArray(musicCastData.library))
-        ? new Set(musicCastData.library.map(t => String(t.filename || "")))
-        : null;
-      const tracks = existingSet ? rawTracks.filter(fn => existingSet.has(fn)) : rawTracks;
-      scenePanelTracks = tracks;
-      const curFilename = curTrack ? String(curTrack.filename || "") : "";
+      if (panel) {
+        const sc = getSelectedSceneItem();
+        const scMusic = (sc && sc.music) ? sc.music : { tracks: [], auto_track: "", auto_play: false };
+        const rawTracks = Array.isArray(scMusic.tracks) ? scMusic.tracks : [];
+        const existingSet = (mcOk && Array.isArray(musicCastData.library))
+          ? new Set(musicCastData.library.map(t => String(t.filename || "")))
+          : null;
+        const tracks = existingSet ? rawTracks.filter(fn => existingSet.has(fn)) : rawTracks;
+        scenePanelTracks = tracks;
+        const curFilename = curTrack ? String(curTrack.filename || "") : "";
 
-      const tracksHtml = !sc
-        ? `<div style="font-size:11px; color:var(--muted);">Keine Szene ausgewählt.</div>`
-        : (tracks.length === 0
-            ? `<div style="font-size:11px; color:var(--muted);">Keine Songs für „${escapeAttr(sc.name)}“ zugeordnet.</div>`
-            : `<div class="music-tracks-list">${tracks.map((fn, idx) => {
-                const playingThis = Boolean(curFilename && curFilename === fn && isPlaying);
-                const isAuto = Boolean(scMusic.auto_play && scMusic.auto_track === fn);
-                return `
-                  <button type="button" class="music-track-row ${playingThis ? "is-playing" : ""}" onclick="playMusicTrack(scenePanelTracks[${idx}])" title="${escapeAttr(fn)} (Klick zum Starten mit Crossfade)">
-                    <span>${playingThis ? "♪" : "▶"}</span>
-                    <span class="music-track-name">${escapeAttr(shortTrackTitle(fn))}</span>
-                    ${isAuto ? `<span class="music-auto-badge" title="Startet automatisch beim Szenenwechsel">Auto</span>` : ""}
-                  </button>
-                `;
-              }).join("")}</div>`);
-
-      panel.innerHTML = `
-        <div class="music-tracks-head">
-          <span>Szenen-Songs${sc ? ` · ${escapeAttr(sc.name)}` : ""}</span>
-          ${sc ? `<button type="button" style="padding:2px 8px; font-size:11px;" onclick="openSceneMusicModal('${sc.rel_path.replace(/'/g, "\\'")}')">+ Songs</button>` : ""}
-        </div>
-        ${tracksHtml}
-      `;
+        if (!sc || tracks.length === 0) {
+          panel.style.display = "none";
+          panel.innerHTML = "";
+        } else {
+          panel.style.display = "flex";
+          panel.innerHTML = `<div class="music-tracks-list">${tracks.map((fn, idx) => {
+            const playingThis = Boolean(curFilename && curFilename === fn && isPlaying);
+            const isAuto = Boolean(scMusic.auto_play && scMusic.auto_track === fn);
+            return `
+              <button type="button" class="music-track-row ${playingThis ? "is-playing" : ""}" onclick="playMusicTrack(scenePanelTracks[${idx}])" title="${escapeAttr(fn)} (Klick zum Starten mit Crossfade)">
+                <span>${playingThis ? "♪" : "▶"}</span>
+                <span class="music-track-name">${escapeAttr(shortTrackTitle(fn))}</span>
+                ${isAuto ? `<span class="music-auto-badge" title="Startet automatisch beim Szenenwechsel">Auto</span>` : ""}
+              </button>
+            `;
+          }).join("")}</div>`;
+        }
+      }
+      if (splitEl) {
+        const dockH = document.getElementById("music-dock")?.offsetHeight || 90;
+        splitEl.style.paddingBottom = `${dockH + 28}px`;
+      }
     }
 
     async function openSceneMusicModal(relPath) {

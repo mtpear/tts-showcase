@@ -1,4 +1,4 @@
 {
-  "version": "1.0.8",
-  "notes": "Ordner-Navigation in Szenen-Musikauswahl, persistentes Mithören und einheitliche Szenen-Icons"
+  "version": "1.0.9",
+  "notes": "Schwebendes Szenen-Songs-Panel über der Player-Pill, dynamischer Scroll-Abstand und immer sichtbarer grüner Play-Button"
 }
