@@ -944,6 +944,67 @@
       color: #96dfb0;
       opacity: 1;
     }
+    .scene-list-actions .scene-music-btn.has-auto-music {
+      background: #382c16;
+      border-color: #b5893d;
+      color: #f0cb82;
+      opacity: 1;
+    }
+    .scene-list-actions .scene-cast-btn {
+      position: relative;
+    }
+    .scene-list-actions .scene-cast-btn.has-cast {
+      background: #1d2d24;
+      border-color: #467a59;
+      color: #96dfb0;
+      opacity: 1;
+    }
+    .scene-list-actions .scene-music-btn:hover,
+    .scene-list-actions .scene-cast-btn:hover,
+    .scene-list-actions .scene-play-btn:not(.is-active):hover {
+      background: #232d3b;
+      border-color: #4b6b94;
+      color: #b7d7ff;
+      opacity: 1;
+    }
+    .scene-list-actions .scene-play-btn.is-active {
+      background: #642626;
+      border-color: #b54848;
+      color: #ffd4d4;
+      opacity: 1;
+    }
+    .scene-list-actions .scene-play-btn.is-active:hover {
+      background: #7a2f2f;
+      border-color: #d15b5b;
+      color: #ffffff;
+    }
+    .scene-actions-sep {
+      width: 1px;
+      height: 16px;
+      background: var(--border);
+      margin: 0 2px;
+      flex-shrink: 0;
+    }
+    .icon-count-badge {
+      position: absolute;
+      top: -4px;
+      right: -4px;
+      min-width: 14px;
+      height: 14px;
+      padding: 0 3px;
+      border-radius: 999px;
+      background: #27411d;
+      border: 1px solid #5c9146;
+      color: #c8f0b4;
+      font-size: 9px;
+      font-weight: 700;
+      line-height: 12px;
+      text-align: center;
+      pointer-events: none;
+    }
+    .scene-meta-status.auto-music {
+      color: #f0cb82;
+    }
     .scene-music-panel {
       background: #1a1713;
       border: 1px solid var(--border);
@@ -1097,7 +1158,7 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .scene-list-actions .scene-list-hide-btn:hover,
+    .scene-list-actions .scene-list-hide-btn:not(.scene-music-btn):not(.scene-cast-btn):not(.scene-play-btn):hover,
     .scene-list-actions .portrait-list-cast-btn.in-cast:hover {
       background: #642626;
       border-color: #b54848;
@@ -2506,13 +2567,29 @@
     let editingMusicSceneRelPath = null;
     let editingMusicSelection = new Set();
     let editingMusicAutoTrack = "";
+    let editingMusicFolder = null;
     let musicModalFilteredTracks = [];
+    let musicModalFolders = [];
     let scenePanelTracks = [];
-    let musicMonitorActive = false;
+    let musicMonitorActive = localStorage.getItem("showcase_music_monitor") !== "0";
+    let musicMonitorUnlockBound = false;
     let musicMonitorVolume = (() => {
       const saved = parseFloat(localStorage.getItem("showcase_music_volume"));
       return Number.isFinite(saved) ? Math.max(0, Math.min(1, saved)) : 0.7;
     })();
+
+    function _bindMusicUnlockOnce() {
+      if (musicMonitorUnlockBound) return;
+      musicMonitorUnlockBound = true;
+      const unlock = () => {
+        musicMonitorUnlockBound = false;
+        document.removeEventListener("pointerdown", unlock, true);
+        document.removeEventListener("keydown", unlock, true);
+        if (musicMonitorActive) startMusicMonitor();
+      };
+      document.addEventListener("pointerdown", unlock, true);
+      document.addEventListener("keydown", unlock, true);
+    }
 
     function getDirectMusicStreamUrl() {
       const mc = state.music_cast || {};
@@ -2533,17 +2610,24 @@
       const audio = document.getElementById("mc-monitor-audio");
       if (!audio) return;
       musicMonitorActive = true;
+      localStorage.setItem("showcase_music_monitor", "1");
       if (!audio.getAttribute("src") || audio.paused) {
         audio.src = getDirectMusicStreamUrl();
       }
       audio.volume = musicMonitorVolume;
       audio.muted = false;
-      audio.play().catch(() => {});
+      const p = audio.play();
+      if (p && typeof p.catch === "function") {
+        p.catch(() => {
+          _bindMusicUnlockOnce();
+        });
+      }
     }
 
-    function stopMusicMonitor() {
+    function stopMusicMonitor(persistOff = true) {
       const audio = document.getElementById("mc-monitor-audio");
       musicMonitorActive = false;
+      if (persistOff) localStorage.setItem("showcase_music_monitor", "0");
       if (!audio) return;
       audio.pause();
       audio.removeAttribute("src");
@@ -2585,6 +2669,13 @@
         const res = await fetch("/api/music/state");
         const data = await res.json();
         musicCastData = data;
+        const st = data && data.ok && data.state ? data.state : null;
+        if (musicMonitorActive && st && st.currentTrack && st.status === "playing") {
+          const audio = document.getElementById("mc-monitor-audio");
+          if (audio && (audio.paused || !audio.getAttribute("src"))) {
+            startMusicMonitor();
+          }
+        }
       } catch (err) {
         musicCastData = { ok: false, error: String(err) };
       }
@@ -2613,7 +2704,7 @@
 
     async function controlMusic(action) {
       if (action === "resume") startMusicMonitor();
-      if (action === "stop" || action === "pause") stopMusicMonitor();
+      if (action === "stop" || action === "pause") stopMusicMonitor(false);
       try {
         const res = await fetch("/api/music/control", {
           method: "POST",
@@ -2717,6 +2808,7 @@
       editingMusicSelection = new Set(validTracks);
       const rawAuto = cur.auto_play ? (cur.auto_track || "") : "";
       editingMusicAutoTrack = (!existingSet || existingSet.has(rawAuto)) ? rawAuto : "";
+      editingMusicFolder = null;
       document.getElementById("scene-music-modal-title").textContent = `Szenen-Musik: ${sc.name}`;
       document.getElementById("music-modal-search").value = "";
       renderSceneMusicModalList();
@@ -2754,6 +2846,16 @@
       renderSceneMusicModalList();
     }
 
+    function openMusicFolder(folderIdx) {
+      editingMusicFolder = musicModalFolders[folderIdx] ?? null;
+      renderSceneMusicModalList();
+    }
+
+    function backToMusicFolders() {
+      editingMusicFolder = null;
+      renderSceneMusicModalList();
+    }
+
     function renderSceneMusicModalList() {
       const listEl = document.getElementById("scene-music-modal-list");
       if (!listEl) return;
@@ -2763,49 +2865,108 @@
       }
       const lib = Array.isArray(musicCastData.library) ? musicCastData.library : [];
       const q = (document.getElementById("music-modal-search")?.value || "").trim().toLowerCase();
-      const filtered = lib.filter(t => !q || String(t.filename || "").toLowerCase().includes(q));
-      musicModalFilteredTracks = filtered.map(t => String(t.filename || ""));
-      if (filtered.length === 0) {
-        listEl.innerHTML = `<div style="color:var(--muted); font-size:13px; padding:10px;">Keine passenden Songs gefunden.</div>`;
+
+      musicModalFilteredTracks = [];
+      const trackIndexMap = new Map();
+      const registerTrack = (fn) => {
+        if (!trackIndexMap.has(fn)) {
+          trackIndexMap.set(fn, musicModalFilteredTracks.length);
+          musicModalFilteredTracks.push(fn);
+        }
+        return trackIndexMap.get(fn);
+      };
+      const renderTrackRow = (fn) => {
+        const idx = registerTrack(fn);
+        const selected = editingMusicSelection.has(fn);
+        const isAuto = selected && editingMusicAutoTrack === fn;
+        return `
+          <div class="music-opt-row">
+            <label>
+              <input type="checkbox" ${selected ? "checked" : ""} onchange="toggleSceneMusicTrack(${idx}, this.checked)" />
+              <span class="music-opt-title" title="${escapeAttr(fn)}">${escapeAttr(shortTrackTitle(fn))}</span>
+            </label>
+            <button type="button" class="${isAuto ? "active" : ""}" style="padding:2px 8px; font-size:11px;" onclick="setSceneMusicAutoTrack(${idx})" title="Diesen Song beim Szenenwechsel automatisch starten">${isAuto ? "★ Auto" : "Auto"}</button>
+          </div>
+        `;
+      };
+
+      const selectedList = Array.from(editingMusicSelection);
+      const selectedSectionHtml = selectedList.length > 0
+        ? `
+          <div class="music-folder-group" style="margin-bottom:6px;">
+            <div class="music-folder-head">✓ Ausgewählte Songs (${selectedList.length})</div>
+            ${selectedList.map(fn => renderTrackRow(fn)).join("")}
+          </div>
+        `
+        : "";
+
+      const getFolder = (t, fn) => {
+        const slashIdx = Math.max(fn.lastIndexOf("/"), fn.lastIndexOf("\\"));
+        return String(t.folder || (slashIdx >= 0 ? fn.slice(0, slashIdx) : "") || "").trim();
+      };
+
+      if (q) {
+        const filtered = lib.filter(t => String(t.filename || "").toLowerCase().includes(q));
+        if (filtered.length === 0) {
+          listEl.innerHTML = selectedSectionHtml + `<div style="color:var(--muted); font-size:13px; padding:10px;">Keine passenden Songs gefunden.</div>`;
+          return;
+        }
+        const groups = new Map();
+        filtered.forEach(t => {
+          const fn = String(t.filename || "");
+          const folder = getFolder(t, fn);
+          if (!groups.has(folder)) groups.set(folder, []);
+          groups.get(folder).push(fn);
+        });
+        const sortedFolders = Array.from(groups.keys()).sort((a, b) => (!a && b ? -1 : a && !b ? 1 : a.localeCompare(b, "de", { sensitivity: "base" })));
+        listEl.innerHTML = selectedSectionHtml + sortedFolders.map(folder => `
+          <div class="music-folder-group">
+            <div class="music-folder-head">${folder ? `📁 ${escapeAttr(folder)}` : "📁 Hauptordner"}</div>
+            ${groups.get(folder).map(fn => renderTrackRow(fn)).join("")}
+          </div>
+        `).join("");
         return;
       }
 
-      const groups = new Map();
-      filtered.forEach((t, idx) => {
+      const folderGroups = new Map();
+      lib.forEach(t => {
         const fn = String(t.filename || "");
-        const slashIdx = Math.max(fn.lastIndexOf("/"), fn.lastIndexOf("\\"));
-        const folder = String(t.folder || (slashIdx >= 0 ? fn.slice(0, slashIdx) : "") || "").trim();
-        if (!groups.has(folder)) groups.set(folder, []);
-        groups.get(folder).push({ fn, idx });
+        const folder = getFolder(t, fn);
+        if (!folderGroups.has(folder)) folderGroups.set(folder, []);
+        folderGroups.get(folder).push(fn);
       });
-      const sortedFolders = Array.from(groups.keys()).sort((a, b) => {
-        if (!a && b) return -1;
-        if (a && !b) return 1;
-        return a.localeCompare(b, "de", { sensitivity: "base" });
-      });
+      const sortedFolders = Array.from(folderGroups.keys()).sort((a, b) => (!a && b ? -1 : a && !b ? 1 : a.localeCompare(b, "de", { sensitivity: "base" })));
+      musicModalFolders = sortedFolders;
 
-      listEl.innerHTML = sortedFolders.map(folder => {
-        const itemsHtml = groups.get(folder).map(({ fn, idx }) => {
-          const selected = editingMusicSelection.has(fn);
-          const isAuto = selected && editingMusicAutoTrack === fn;
-          return `
-            <div class="music-opt-row">
-              <label>
-                <input type="checkbox" ${selected ? "checked" : ""} onchange="toggleSceneMusicTrack(${idx}, this.checked)" />
-                <span class="music-opt-title" title="${escapeAttr(fn)}">${escapeAttr(shortTrackTitle(fn))}</span>
-              </label>
-              <button type="button" class="${isAuto ? "active" : ""}" style="padding:2px 8px; font-size:11px;" onclick="setSceneMusicAutoTrack(${idx})" title="Diesen Song beim Szenenwechsel automatisch starten">${isAuto ? "★ Auto" : "Auto"}</button>
-            </div>
-          `;
-        }).join("");
-        const folderLabel = folder ? `📁 ${escapeAttr(folder)}` : "📁 Hauptordner";
-        return `
+      if (editingMusicFolder === null) {
+        if (sortedFolders.length === 0) {
+          listEl.innerHTML = selectedSectionHtml + `<div style="color:var(--muted); font-size:13px; padding:10px;">Keine Songs in Music Cast gefunden.</div>`;
+          return;
+        }
+        listEl.innerHTML = selectedSectionHtml + `
           <div class="music-folder-group">
-            <div class="music-folder-head">${folderLabel}</div>
-            ${itemsHtml}
+            <div class="music-folder-head">Ordner (${sortedFolders.length})</div>
+            ${sortedFolders.map((folder, fIdx) => {
+              const count = folderGroups.get(folder).length;
+              const label = folder ? escapeAttr(folder) : "Hauptordner";
+              return `<button type="button" class="dir-item" onclick="openMusicFolder(${fIdx})">📁 <span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${label}</span><span style="color:var(--muted); font-size:11px;">(${count})</span></button>`;
+            }).join("")}
           </div>
         `;
-      }).join("");
+        return;
+      }
+
+      const inFolder = folderGroups.get(editingMusicFolder) || [];
+      const curLabel = editingMusicFolder ? escapeAttr(editingMusicFolder) : "Hauptordner";
+      listEl.innerHTML = selectedSectionHtml + `
+        <div class="music-folder-group">
+          <div style="display:flex; align-items:center; gap:8px; padding:4px 0;">
+            <button type="button" style="padding:3px 9px; font-size:11px;" onclick="backToMusicFolders()">← Ordner</button>
+            <span style="font-size:12px; font-weight:700; color:var(--accent);">📁 ${curLabel} (${inFolder.length})</span>
+          </div>
+          ${inFolder.length > 0 ? inFolder.map(fn => renderTrackRow(fn)).join("") : `<div style="color:var(--muted); font-size:13px; padding:8px;">Keine Songs in diesem Ordner.</div>`}
+        </div>
+      `;
     }
 
     async function saveSceneMusicModal() {
@@ -3105,27 +3266,40 @@
 
       if (!isPort) {
         const castCount = Array.isArray(im.cast) ? im.cast.length : 0;
+        const playSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>`;
+        const stopSvg = `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>`;
         const sceneBtn = isActiveScene
-          ? `<button class="danger" onclick="event.stopPropagation(); hideTarget('scene')">Entfernen</button>`
-          : `<button class="primary" onclick="event.stopPropagation(); showImage('${relEsc}', '${nameEsc}', 'scene', 'center')">Setzen</button>`;
-        const castBtn = `<button onclick="event.stopPropagation(); openCastModal('${relEsc}')" title="Szenen-Cast bearbeiten">Cast (${castCount})</button>`;
+          ? `<button class="scene-list-hide-btn scene-play-btn is-active" draggable="false" title="Szene entfernen" onclick="event.stopPropagation(); hideTarget('scene')">${stopSvg}</button>`
+          : `<button class="scene-list-hide-btn scene-play-btn" draggable="false" title="Szene setzen" onclick="event.stopPropagation(); showImage('${relEsc}', '${nameEsc}', 'scene', 'center')">${playSvg}</button>`;
+        const masksSvg = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5c2.5-1 5.5-1 8 0v6c0 3.2-1.8 5.6-4 6.5-2.2-.9-4-3.3-4-6.5V5z"/><path d="M4.5 9h1M7.5 9h1M4.8 12.2c.8.8 1.6.8 2.4 0"/><path d="M14 7c2.5-1 5.5-1 8 0v6c0 3.2-1.8 5.6-4 6.5-2.2-.9-4-3.3-4-6.5V7z"/><path d="M16.5 11h1M19.5 11h1M16.8 14.5c.8-.7 1.6-.7 2.4 0"/></svg>`;
+        const castBadgeHtml = castCount > 0 ? `<span class="icon-count-badge">${castCount}</span>` : "";
+        const castBtn = `<button class="scene-list-hide-btn scene-cast-btn ${castCount > 0 ? "has-cast" : ""}" draggable="false" onclick="event.stopPropagation(); openCastModal('${relEsc}')" title="Szenen-Cast bearbeiten (${castCount})">${masksSvg}${castBadgeHtml}</button>`;
         const musicEnabled = Boolean(state.music_cast && state.music_cast.enabled);
         const musicCount = im.music && Array.isArray(im.music.tracks) ? im.music.tracks.length : 0;
+        const autoMusicTrack = (im.music && im.music.auto_play && im.music.auto_track) ? String(im.music.auto_track) : "";
+        const hasAutoMusic = Boolean(autoMusicTrack && im.music.tracks && im.music.tracks.includes(autoMusicTrack));
+        const musicSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`;
+        const musicTitle = hasAutoMusic
+          ? `Szenen-Musik (${musicCount}) · Auto: ${shortTrackTitle(autoMusicTrack)}`
+          : `Szenen-Musik bearbeiten (${musicCount})`;
         const sceneMusicBtn = musicEnabled
-          ? `<button class="scene-list-hide-btn scene-music-btn ${musicCount > 0 ? "has-music" : ""}" draggable="false" title="Szenen-Musik bearbeiten (${musicCount})" onclick="event.stopPropagation(); openSceneMusicModal('${relEsc}')">🎵</button>`
+          ? `<button class="scene-list-hide-btn scene-music-btn ${hasAutoMusic ? "has-auto-music" : (musicCount > 0 ? "has-music" : "")}" draggable="false" title="${escapeAttr(musicTitle)}" onclick="event.stopPropagation(); openSceneMusicModal('${relEsc}')">${musicSvg}</button>`
           : "";
         const sceneEyeBtn = `<button class="scene-list-hide-btn" draggable="false" title="${im.hidden ? "Szene einblenden" : "Szene ausblenden"}" onclick="event.stopPropagation(); setSceneHidden('${relEsc}', ${!im.hidden})">${eyeSvg}</button>`;
         const dragAttrs = `draggable="true" onclick="selectScene('${relEsc}', event)" ondragstart="onSceneDragStart(event, '${relEsc}')" ondragover="onSceneDragOver(event)" ondragleave="onSceneDragLeave(event)" ondragend="onSceneDragEnd(event)" ondrop="onSceneDrop(event, '${relEsc}')"`;
         const activePill = isActiveScene
           ? `<span class="active-scene-pill">● Aktiv</span>`
           : (isSelectedScene ? `<span class="selected-scene-pill">Ausgewählt</span>` : "");
+        const autoMusicHtml = (musicEnabled && hasAutoMusic)
+          ? `<span class="scene-meta-status auto-music" title="Auto-Start beim Szenenwechsel: ${escapeAttr(shortTrackTitle(autoMusicTrack))}">♪ Auto</span>`
+          : "";
         const privateWarnHtml = isPrivateNoGh
           ? `<span class="scene-meta-status private" title="Vom GitHub-Sync ausgeschlossen">🔒 Privat</span>`
           : "";
         const localWarnHtml = hasCustomUrl
           ? `<span class="scene-meta-status cloud" title="Externe Cloud-URL (kein GitHub-Sync)">☁ Cloud-URL</span>`
           : (!im.is_online ? `<span class="scene-meta-status local">Nur Lokal</span>` : "");
-        const metaItems = [activePill, privateWarnHtml, localWarnHtml].filter(Boolean).join("");
+        const metaItems = [activePill, autoMusicHtml, privateWarnHtml, localWarnHtml].filter(Boolean).join("");
         const metaLineHtml = metaItems ? `<div class="scene-meta-line">${metaItems}</div>` : "";
 
         return `
@@ -3141,11 +3315,12 @@
                 ${metaLineHtml}
               </div>
               <div class="scene-list-actions">
-                ${sceneBtn}
                 ${castBtn}
                 ${sceneMusicBtn}
                 ${urlBtnHtml}
                 ${sceneEyeBtn}
+                <span class="scene-actions-sep"></span>
+                ${sceneBtn}
               </div>
             </div>
           </div>

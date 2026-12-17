@@ -1,4 +1,4 @@
 {
-  "version": "1.0.7",
-  "notes": "Optionale Music-Cast-Integration (Szenen-Songs, Auto-Start, Loop, Player-Leiste mit Mithören & Lautstärke)"
+  "version": "1.0.8",
+  "notes": "Ordner-Navigation in Szenen-Musikauswahl, persistentes Mithören und einheitliche Szenen-Icons"
 }
